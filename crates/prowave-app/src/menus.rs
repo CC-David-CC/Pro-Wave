@@ -311,6 +311,16 @@ const HELP: &[&str] = &[
     "About Pro Wave",
 ];
 
+#[cfg(any(target_arch = "wasm32", test))]
+const WORKSPACE_HELP: &[&str] = &[
+    "Quick Help",
+    "Logic-style Key Commands…",
+    "-",
+    "Language",
+    "-",
+    "About Pro Wave",
+];
+
 /// Help > Language: every language, each named in its own language.
 const LANGUAGE: &[&str] = &[
     "English (Default)",
@@ -1114,8 +1124,16 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
 }
 
 fn menu(ui: &mut egui::Ui, title: &str, items: &[&str], p: &mut Project, s: &mut crate::UiState) {
-    let title = egui::RichText::new(tr(title)).color(look(s.light_menus).bar_text);
-    ui.menu_button(title, |ui| entries(ui, items, p, s));
+    let caption = egui::RichText::new(tr(title)).color(look(s.light_menus).bar_text);
+    ui.menu_button(caption, |ui| {
+        #[cfg(target_arch = "wasm32")]
+        let items = if title == "Help" && crate::web::workspace() {
+            WORKSPACE_HELP
+        } else {
+            items
+        };
+        entries(ui, items, p, s);
+    });
 }
 
 /// Style of the bar buttons and of the drop-down menus for the current look.
@@ -1509,6 +1527,22 @@ mod tests {
         let label = recent_label(std::path::Path::new("/home/me/Music/Night Drive.prowave"));
         assert_eq!(label, "Night Drive  (Music)");
         assert_eq!(recent_label(std::path::Path::new("Solo.prowave")), "Solo");
+    }
+
+    #[test]
+    fn workspace_help_keeps_the_local_commands_and_omits_the_desktop_updater() {
+        let commands: Vec<_> = HELP
+            .iter()
+            .copied()
+            .filter(|label| *label != "-" && !label.starts_with("Check for Updates"))
+            .collect();
+        let hosted: Vec<_> = WORKSPACE_HELP
+            .iter()
+            .copied()
+            .filter(|label| *label != "-")
+            .collect();
+        assert_eq!(hosted, commands);
+        assert!(WORKSPACE_HELP.windows(2).all(|pair| pair != ["-", "-"]));
     }
 
     #[test]
