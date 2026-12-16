@@ -2,6 +2,13 @@
 
 <h1 align="center">Pro Wave</h1>
 
+## Working with audio in WebOS
+
+Open a WAV from Files, save the project as a `.prowave` file and double-click it in Files to continue. Press **Space** or click **Play** to start and pause. In a half-width window, the playback controls sit above the view buttons and master volume. The message below the editor confirms the file name after saving.
+
+Chromium guest tests on December 16, 2026 passed with **NVIDIA RTX PRO 6000** and **SwiftShader software rendering**. We imported two WAVs, saved and downloaded the editable project, reopened it and measured both tones during playback and silence after pause. We exercised the Play button in a 684-pixel window and the keyboard at full size. The WebOS browser bridge exports the editable project. Desktop audio bounce, physical speaker output, signed-in storage and touch remain outside this check. See the [browser build notes](web/README.md).
+
+
 <p align="center"><b>An open-source music production app in pure Rust, with the look and workflow of Logic Pro.</b></p>
 
 <p align="center">Tracks, MIDI and audio, a Piano Roll, a Mixer with real effects and automation, and a lock-free real-time engine. Drawn with egui, played through cpal: no Electron, no JUCE.</p>

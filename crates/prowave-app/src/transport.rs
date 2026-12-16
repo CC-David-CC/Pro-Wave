@@ -858,6 +858,51 @@ fn lcd_center_x(bar: Rect) -> f32 {
     }
 }
 
+// Keep the LCD and transport together until even a dedicated row is too narrow.
+const COMBINED: f32 = TRANSPORT_REACH + LCD_WIDTH + RIGHT_REACH + 2.0 * PANES_GAP;
+const SINGLE: f32 = COMBINED + PANES_LEFT + PANES_WIDTH + RIGHT_ICONS + 80.0;
+
+pub fn bar_height(width: f32) -> f32 {
+    if width >= SINGLE {
+        58.0
+    } else if width >= COMBINED {
+        92.0
+    } else {
+        128.0
+    }
+}
+
+struct Controls {
+    display: Rect,
+    playback: Rect,
+    tools_y: f32,
+}
+
+fn controls(bar: Rect) -> Controls {
+    let compact = bar.width() < SINGLE;
+    let split = bar.width() < COMBINED;
+    let x = if compact {
+        bar.center().x + (TRANSPORT_REACH - RIGHT_REACH) / 2.0
+    } else {
+        lcd_center_x(bar)
+    };
+    let y = if compact { bar.top() + 27.0 } else { bar.center().y };
+    let display = Rect::from_center_size(
+        pos2(if split { bar.center().x } else { x }, y),
+        vec2(LCD_WIDTH, 44.0),
+    );
+    let playback = if split {
+        Rect::from_center_size(pos2(x, bar.top() + 72.0), vec2(20.0, 26.0))
+    } else {
+        display
+    };
+    Controls {
+        display,
+        playback,
+        tools_y: if compact { bar.bottom() - 19.0 } else { y },
+    }
+}
+
 pub fn control_bar(
     ui: &mut Ui,
     p: &mut Project,
@@ -871,7 +916,7 @@ pub fn control_bar(
         [bar.left_bottom(), bar.right_bottom()],
         Stroke::new(1.0, Color32::from_gray(0x24)),
     );
-    let cy = bar.center().y;
+    let Controls { display, playback, tools_y: cy } = controls(bar);
 
     // Left: Library / Inspector / Quick Help / Toolbar.
     let left = [
@@ -912,11 +957,9 @@ pub fn control_bar(
     }
 
     // Centre: LCD, transport to its left, count-in & co. to its right.
-    let lcd_w = LCD_WIDTH;
-    let lcd_rect = Rect::from_center_size(pos2(lcd_center_x(bar), cy), vec2(lcd_w, 44.0));
-    lcd(ui, &g, p, lcd_rect, s.cpu_load, s.hd_load);
+    lcd(ui, &g, p, display, s.cpu_load, s.hd_load);
 
-    let tx = |dx: f32| pos2(lcd_rect.left() + dx, cy);
+    let tx = |dx: f32| pos2(playback.left() + dx, playback.center().y);
     if tbutton(ui, &g, tx(-198.0), "rew", icon_rewind, None, ICON) {
         // Back to the start of this bar, or of the one before when already there.
         let bar = p.beats_to_bar(p.position_beats);
@@ -984,7 +1027,7 @@ pub fn control_bar(
         p.cycle = !p.cycle;
     }
 
-    let rx = |dx: f32| pos2(lcd_rect.right() + dx, cy);
+    let rx = |dx: f32| pos2(playback.right() + dx, playback.center().y);
     let _low_latency = tbutton(ui, &g, rx(24.0), "lowlat", icon_low_latency, None, ICON);
     let _tuner = tbutton(ui, &g, rx(54.0), "tuner", icon_tuner, None, ICON_DIM);
     // Count-in "1234": purple when on.
@@ -1019,7 +1062,12 @@ pub fn control_bar(
 
     // Right: master volume, then List Editors / Note Pads / Loop Browser / Browsers.
     // The volume sits after the metronome and before the icons, narrower if it must be.
-    let (vol_left, vol_w) = volume_span(rx(156.0).x, bar.right());
+    let after = if bar.width() < SINGLE {
+        bar.left() + PANES_LEFT + PANES_WIDTH
+    } else {
+        rx(RIGHT_REACH).x
+    };
+    let (vol_left, vol_w) = volume_span(after, bar.right());
     if vol_w > 0.0 {
         let vol = Rect::from_min_size(pos2(vol_left, cy - 11.0), vec2(vol_w, 22.0));
         master_volume(
@@ -1133,6 +1181,33 @@ mod layout_tests {
             rewind_left - (PANES_LEFT + PANES_WIDTH),
             (w - RIGHT_ICONS) - metronome_right,
         )
+    }
+
+    #[test]
+    fn controls_fit_from_tiled_to_full_size() {
+        for w in 560..=1920 {
+            let width = w as f32;
+            let r = Rect::from_min_size(pos2(13.0, 7.0), vec2(width, bar_height(width)));
+            let Controls { display, playback, tools_y } = controls(r);
+            assert!(r.contains_rect(display));
+            let start = playback.left() - TRANSPORT_REACH;
+            let end = playback.right() + RIGHT_REACH;
+            assert!(start >= r.left() && end <= r.right());
+            let panes = r.left() + PANES_LEFT + PANES_WIDTH;
+            let after = if width < SINGLE {
+                assert!(playback.bottom() + 16.0 <= tools_y);
+                if width < COMBINED {
+                    assert!(display.bottom() < playback.top());
+                }
+                panes
+            } else {
+                assert!(start >= panes + PANES_GAP);
+                end
+            };
+            let (left, size) = volume_span(after, r.right());
+            assert!(left > after && size >= 60.0, "{w}");
+            assert!(left + size < r.right() - RIGHT_ICONS);
+        }
     }
 
     #[test]

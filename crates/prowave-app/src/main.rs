@@ -1396,7 +1396,7 @@ impl eframe::App for App {
 
         top_bar(ui, p, s);
         egui::Panel::top("control")
-            .exact_size(58.0)
+            .exact_size(transport::bar_height(ui.available_width()))
             .frame(egui::Frame::new().fill(egui::Color32::from_gray(0x47)))
             .show(ui, |ui| transport::control_bar(ui, p, s, master_peaks));
         if s.show_library {
